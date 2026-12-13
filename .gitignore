@@ -32,3 +32,8 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+## Some Project Temporary Files
+TestPage.txt
+website
+wiki
