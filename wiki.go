@@ -3,12 +3,29 @@
 package main
 
 import (
-	"fmt"
+	"errors"
 	"html/template"
 	"log"
 	"net/http"
 	"os"
+	"regexp"
 )
+
+var templates = template.Must(
+	template.ParseFiles(
+		"edit.html",
+		"view.html"))
+
+var validPath = regexp.MustCompile("^/(edit|save|view)/([a-zA-Z0-9_]+)$")
+
+func getTitle(w http.ResponseWriter, r *http.Request) (string, error) {
+	m := validPath.FindStringSubmatch(r.URL.Path)
+	if m == nil {
+		http.NotFound(w, r)
+		return "", errors.New("invalid Page Title")
+	}
+	return m[2], nil // The title is the second subexpression.
+}
 
 type Page struct {
 	Title string
@@ -31,8 +48,10 @@ func loadPage(title string) (*Page, error) {
 }
 
 func renderTemplate(w http.ResponseWriter, tmpl string, p *Page) {
-	t, _ := template.ParseFiles(tmpl + ".html")
-	t.Execute(w, p)
+	err := templates.ExecuteTemplate(w, tmpl+".html", p)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
 }
 
 var view_prefix string = "/view/"
@@ -40,22 +59,25 @@ var edit_prefix string = "/edit/"
 var save_prefix string = "/save/"
 
 func viewHandler(w http.ResponseWriter, r *http.Request) {
-	pos := len(view_prefix)
-	title := r.URL.Path[pos:]
+	title, err := getTitle(w, r)
+	if err != nil {
+		return
+	}
 
 	p, err := loadPage(title)
 	if err != nil {
-		http.Redirect(w, r, "/edit/"+title, http.StatusFound)
+		http.Redirect(w, r, edit_prefix+title, http.StatusFound)
 		return
 	}
 
 	renderTemplate(w, "view", p)
-	// fmt.Fprintf(w, "<h1>%s</h1><div>%s</div>", p.Title, p.Body)
 }
 
 func editHandler(w http.ResponseWriter, r *http.Request) {
-	pos := len(edit_prefix)
-	title := r.URL.Path[pos:]
+	title, err := getTitle(w, r)
+	if err != nil {
+		return
+	}
 
 	p, err := loadPage(title)
 	if err != nil {
@@ -63,38 +85,29 @@ func editHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	renderTemplate(w, "edit", p)
-
-	// fmt.Fprintf(w, "<h1>Editing %s</h1>"+
-	// 	"<form action=\"/save/%s\" method=\"POST\">"+
-	// 	"<textarea name=\"body\">%s</textarea><br>"+
-	// 	"<input type=\"submit\" value=\"Save\">"+
-	// 	"</form>",
-	// 	p.Title, p.Title, p.Body)
 }
 
 func saveHandler(w http.ResponseWriter, r *http.Request) {
-	pos := len("/save/")
-	title := r.URL.Path[pos:]
+	title, err := getTitle(w, r)
+	if err != nil {
+		return
+	}
+
 	body := r.FormValue("body")
 
 	p := &Page{
 		Title: title,
 		Body:  []byte(body)}
-	p.save()
+	err = p.save()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 
-	http.Redirect(w, r, "/view/"+title, http.StatusFound)
+	http.Redirect(w, r, view_prefix+title, http.StatusFound)
 }
 
 func main() {
-	p1 := &Page{
-		Title: "TestPage2",
-		Body:  []byte("This is a sample Page 2.")}
-	p1.save()
-
-	p2, _ := loadPage("TestPage2")
-	p2_str := string(p2.Body)
-	fmt.Println(p2_str)
-
 	http.HandleFunc(view_prefix, viewHandler)
 	http.HandleFunc(edit_prefix, editHandler)
 	http.HandleFunc(save_prefix, saveHandler)
