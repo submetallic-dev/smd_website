@@ -4,6 +4,7 @@ package main
 
 import (
 	"errors"
+	"flag"
 	"html/template"
 	"log"
 	"net/http"
@@ -24,7 +25,7 @@ func getTitle(w http.ResponseWriter, r *http.Request) (string, error) {
 		http.NotFound(w, r)
 		return "", errors.New("invalid Page Title")
 	}
-	return m[2], nil // The title is the second subexpression.
+	return m[2], nil
 }
 
 type Page struct {
@@ -108,11 +109,15 @@ func saveHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
+	port := flag.String("port", "8080", "Port to start listen server")
+	flag.Parse()
+
 	http.HandleFunc(view_prefix, viewHandler)
 	http.HandleFunc(edit_prefix, editHandler)
 	http.HandleFunc(save_prefix, saveHandler)
 
-	err := http.ListenAndServe(":8080", nil)
+	addr := ":" + *port
+	err := http.ListenAndServe(addr, nil)
 
 	log.Fatal(err)
 }
